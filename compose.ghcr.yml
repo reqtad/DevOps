@@ -1,0 +1,7 @@
+services:
+  frontend:
+    image: ${REGISTRY_PATH:?Set registry}/frontend:${RELEASE_TAG:?Set tag}
+  backend:
+    image: ${REGISTRY_PATH:?Set registry}/backend:${RELEASE_TAG:?Set tag}
+  auth-service:
+    image: ${REGISTRY_PATH:?Set registry}/auth-service:${RELEASE_TAG:?Set tag}
