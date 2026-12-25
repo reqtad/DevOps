@@ -1,0 +1,166 @@
+name: Portal CI
+on:
+  push:
+    branches: [main, 'feature/**']
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+
+jobs:
+  scope:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    outputs:
+      node: ${{ steps.files.outputs.node }}
+      compose: ${{ steps.files.outputs.compose }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - id: files
+        shell: bash
+        run: |
+          set -euo pipefail
+          # A missing milestone is allowed only before it has been introduced.
+          exists() {
+            if [[ -f "$1" ]]; then return 0; fi
+            if git cat-file -e "HEAD^1:$1" 2>/dev/null; then
+              echo "::error::Removed required file $1"
+              exit 1
+            fi
+            return 1
+          }
+          node=false
+          compose=false
+          if exists init.mjs || [[ -f backend/package.json || -f auth-service/package.json || -f frontend/package.json ]]; then
+            for svc in backend auth-service frontend; do
+              test -s "$svc/package.json" && test -s "$svc/package-lock.json" || exit 1
+            done
+            test -s init.mjs
+            test -s smoke.mjs
+            node=true
+          fi
+          if exists docker-compose.yml; then
+            test "$node" = true
+            for svc in backend auth-service frontend; do test -s "$svc/Dockerfile"; done
+            test -s frontend/nginx.conf
+            compose=true
+          fi
+          printf 'node=%s\ncompose=%s\n' "$node" "$compose" | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
+
+  source:
+    needs: scope
+    if: needs.scope.outputs.node == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: '*/package-lock.json'
+      - name: Install locked dependencies and validate source
+        shell: bash
+        run: |
+          set -euo pipefail
+          for svc in backend auth-service frontend; do
+            npm ci --prefix "$svc" --no-audit --no-fund
+            npm ls --prefix "$svc" --depth=0
+          done
+          node --check init.mjs
+          node --check smoke.mjs
+          find backend/src auth-service/src frontend/src scripts/ci -name '*.js' -o -name '*.mjs' | xargs -r -n1 node --check
+          node --check frontend/vite.config.js
+          npm run build --prefix frontend
+          node init.mjs
+          node scripts/ci/check-env.mjs
+      - if: always()
+        run: echo "Source checks = ${{ job.status }}" > source-report.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: source-${{ github.run_id }}-${{ github.run_attempt }}
+          path: source-report.txt
+          retention-days: 7
+
+  integration:
+    needs: [scope, source]
+    if: needs.scope.outputs.compose == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      COMPOSE_PROJECT_NAME: ci_${{ github.run_id }}_${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Prepare isolated configuration
+        run: |
+          mkdir reports
+          node init.mjs
+          node scripts/ci/check-env.mjs
+          docker compose config --quiet
+      - name: Build three images
+        run: docker compose build backend auth-service frontend
+      - name: Wait for health and verify Nginx
+        run: |
+          docker compose up -d --no-build --wait --wait-timeout 120
+          docker compose ps --format '{{.Service}} {{.Health}}' | tee reports/health.txt
+          test "$(grep -c ' healthy$' reports/health.txt)" -eq 3
+          docker compose exec -T frontend nginx -t
+      - name: Login, JWT, CRUD and persistence
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --env-file=.env smoke.mjs | tee reports/smoke.txt
+          node --env-file=.env scripts/ci/persistence.mjs | tee reports/persistence.txt
+      - name: Collect filtered container diagnostics
+        if: failure()
+        run: |
+          mkdir -p reports
+          docker compose logs --no-color --tail 100 2>/dev/null | node scripts/ci/filter-logs.mjs > reports/diagnostics.txt
+      - name: Stop this runner's stack
+        if: always()
+        run: |
+          if test -f .env; then docker compose down --rmi local --remove-orphans; fi
+      - name: Record result
+        if: always()
+        run: |
+          mkdir -p reports
+          echo "Integration = ${{ job.status }} SHA=$GITHUB_SHA" | tee reports/result.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: integration-${{ github.run_id }}-${{ github.run_attempt }}
+          path: reports/*.txt
+          if-no-files-found: error
+          retention-days: 7
+
+  gate:
+    if: always()
+    needs: [scope, source, integration]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Check only the expected results
+        env:
+          SCOPE: ${{ needs.scope.result }}
+          SOURCE: ${{ needs.source.result }}
+          INTEGRATION: ${{ needs.integration.result }}
+          HAS_NODE: ${{ needs.scope.outputs.node }}
+          HAS_COMPOSE: ${{ needs.scope.outputs.compose }}
+        run: |
+          test "$SCOPE" = success
+          case "$HAS_NODE:$SOURCE:$HAS_COMPOSE:$INTEGRATION" in
+            true:success:true:success|true:success:false:skipped|false:skipped:false:skipped) exit 0 ;;
+            *) exit 1 ;;
+          esac

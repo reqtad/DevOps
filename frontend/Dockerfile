@@ -15,6 +15,7 @@ RUN npm run build
 
 # Stage 2: serve file tĩnh bằng Nginx
 FROM nginx:alpine
+RUN apk --no-cache upgrade busybox busybox-binsh ssl_client
 COPY --from=build /app/dist /usr/share/nginx/html
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 
