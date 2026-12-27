@@ -7,6 +7,7 @@ RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
 
 COPY index.html vite.config.js ./
 COPY src ./src
+COPY public ./public
 ARG VITE_API_BASE_URL=/api
 ARG VITE_AUTH_BASE_URL=/auth-api
 ENV VITE_API_BASE_URL=$VITE_API_BASE_URL

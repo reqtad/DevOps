@@ -9,7 +9,9 @@ async function request(baseUrl, path, options = {}) {
 
   const data = await res.json().catch(() => null);
   if (!res.ok) {
-    throw new Error(data?.message || "Đã xảy ra lỗi khi gọi API");
+    const error = new Error(data?.message || "Đã xảy ra lỗi khi gọi API");
+    error.status = res.status;
+    throw error;
   }
   return data;
 }

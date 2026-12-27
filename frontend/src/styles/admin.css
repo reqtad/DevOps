@@ -1,0 +1,102 @@
+﻿.admin {
+  max-width: 1132px;
+}
+@media (min-width: 1320px) {
+  .admin {
+    margin-inline: auto;
+  }
+}
+.admin h1 {
+  font-size: clamp(50px, 5vw, 96px);
+}
+.manage {
+  display: grid;
+  grid-template-columns: 1.68fr 1fr;
+  gap: clamp(26px, 3.125vw, 60px);
+  margin-top: 48px;
+  align-items: start;
+}
+.panel,
+dialog {
+  background: var(--color-surface);
+  padding: clamp(24px, 3vw, 40px);
+  border: 1px solid var(--rule);
+  display: grid;
+  gap: 24px;
+}
+.panel label {
+  font: 550 14px/1.5 var(--sans);
+}
+.panel b,
+[role="alert"],
+.records article button + button {
+  color: var(--color-accent);
+}
+.panel input,
+.panel textarea {
+  display: block;
+  width: 100%;
+  font: 400 16px/1.5 var(--sans);
+  padding: 10px 0;
+  border-bottom: 1px solid #90989c;
+  margin-top: 6px;
+}
+.panel textarea {
+  min-height: 80px;
+  resize: vertical;
+  border: 1px solid var(--rule);
+  padding: 12px;
+}
+.panel textarea[name="content"] {
+  min-height: 190px;
+}
+.login .photo {
+  min-height: 280px;
+  align-self: stretch;
+}
+.login img {
+  object-position: 50% 90%;
+}
+.login .button {
+  justify-self: start;
+}
+.admin h2,
+dialog h2 {
+  font-size: clamp(34px, 2.6vw, 48px);
+}
+.records article {
+  padding: 24px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.records h3 {
+  font: 500 17px/1.55 var(--sans);
+  margin: 8px 0;
+}
+.records article button {
+  font-size: 14px;
+  font-weight: 550;
+  margin-right: 28px;
+  padding: 10px 0;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.admin [role="status"]:not(.skeleton),
+.admin > p {
+  margin: 24px 0;
+  padding: 12px 18px;
+  border-left: 3px solid var(--tone);
+  background: var(--color-surface);
+}
+dialog {
+  max-width: min(90vw, 480px);
+  color: var(--color-dark);
+}
+dialog:not([open]) {
+  display: none;
+}
+dialog::backdrop {
+  background: #081827ab;
+}
+.danger {
+  background: var(--color-accent);
+}
