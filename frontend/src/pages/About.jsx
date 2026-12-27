@@ -1,70 +1,82 @@
-import { useEffect, useState } from "react";
-import { api } from "../services/api";
-
+﻿import { useContext } from "react";
+import { SchoolContext } from "../services/data";
+import { Status, Action, Label, Photo } from "../components/Common";
+import { Contact } from "../components/Footer";
 export default function About() {
-  const [pages, setPages] = useState(null);
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    api.getPages().then(setPages).catch((err) => setError(err.message));
-  }, []);
-
-  if (error) return <p className="error">Không thể tải dữ liệu: {error}</p>;
-  if (!pages) return <p>Đang tải...</p>;
-
-  const { school, faculties, institutes } = pages;
-
+  const request = useContext(SchoolContext);
+  if (!request.data)
+    return (
+      <div className="wrap section">
+        <Status request={request} />
+      </div>
+    );
+  const { school, faculties, institutes } = request.data;
   return (
-    <section className="section">
-      <h1>Giới thiệu về {school.name}</h1>
-
-      <div className="about-block">
-        <h2>Lịch sử hình thành</h2>
-        <p>{school.history}</p>
-      </div>
-
-      <div className="about-block">
-        <h2>Sứ mệnh</h2>
-        <p>{school.mission}</p>
-      </div>
-
-      <div className="about-block">
-        <h2>Tầm nhìn</h2>
-        <p>{school.vision}</p>
-      </div>
-
-      <div className="about-block">
-        <h2>Các khoa đào tạo</h2>
-        <ul className="faculty-list">
-          {faculties.map((f) => (
-            <li key={f.id}>
-              <strong>{f.name}</strong> — {f.description}
-            </li>
-          ))}
-        </ul>
-      </div>
-
-      <div className="about-block">
-        <h2>Viện / Trung tâm</h2>
-        <ul>
-          {institutes.map((i) => (
-            <li key={i}>{i}</li>
-          ))}
-        </ul>
-      </div>
-
-      <div className="about-block">
-        <h2>Liên hệ</h2>
-        <p>Địa chỉ: {school.contact.address}</p>
-        <p>Điện thoại: {school.contact.phone}</p>
-        <p>Email: {school.contact.email}</p>
-        <p>
-          Website:{" "}
-          <a href={school.contact.website} target="_blank" rel="noreferrer">
-            {school.contact.website}
-          </a>
-        </p>
-      </div>
-    </section>
+    <>
+      <section className="dark identity">
+        <div className="wrap split">
+          <div>
+            <Label>{school.englishName}</Label>
+            <h1>
+              Trường Đại học
+              <br />
+              <em>Hàng hải Việt Nam</em>
+            </h1>
+            <p>{school.slogan}</p>
+            <Action to="/tin-tuc">Tin tức nhà trường</Action>
+          </div>
+          <Photo priority src="/images/about/hai-dang.webp" alt="Ngọn hải đăng bên bờ biển" />
+        </div>
+      </section>
+      <section className="wrap split section history" data-reveal="">
+        <Photo src="/images/about/cang-bien.webp" alt="Cần cẩu cảng biển trong nắng chiều" />
+        <div>
+          <Label>Thành lập ngày {school.founded}</Label>
+          <h2>
+            Lịch sử <em>hình thành</em>
+          </h2>
+          <p>{school.history}</p>
+        </div>
+      </section>
+      <section className="dark section" data-reveal="">
+        <div className="wrap split">
+          <div>
+            <h2>Sứ mệnh</h2>
+            <p>{school.mission}</p>
+          </div>
+          <div>
+            <h2>Tầm nhìn</h2>
+            <p>{school.vision}</p>
+          </div>
+        </div>
+      </section>
+      <section className="wrap section schools" data-reveal="">
+        <Label>Đào tạo</Label>
+        <h2>
+          Các khoa <em>chuyên môn</em>
+        </h2>
+        {faculties.map((f) => (
+          <div className="faculty" key={f.id}>
+            <h3>{f.name}</h3>
+            <p>{f.description}</p>
+          </div>
+        ))}
+      </section>
+      <section className="dark feature" data-reveal="">
+        <div>
+          <Label>VIMARU</Label>
+          <h2>
+            Viện &amp; <em>Trung tâm</em>
+          </h2>
+          <ul>
+            {institutes.map((i) => (
+              <li key={i}>{i}</li>
+            ))}
+          </ul>
+        </div>
+        <Photo src="/images/about/van-tai.webp" alt="Tàu vận tải trên biển" />
+      </section>
+      <Contact />
+    </>
   );
 }

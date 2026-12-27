@@ -1,193 +1,133 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { api } from "../services/api";
+import { dateOf, useNews } from "../services/data";
+import { Status, Label, Photo } from "../components/Common";
+import { Pagination } from "../components/NewsCard";
+import { NewsForm, LoginForm, ConfirmDialog } from "../components/AdminForms";
 
-const emptyForm = { title: "", summary: "", content: "", thumbnail: "", author: "", category: "" };
+const storageKey = "vimaru-admin-jwt";
 
-export default function Admin() {
-  const [token, setToken] = useState(() => sessionStorage.getItem("vimaru-admin-jwt") || "");
-  const [password, setPassword] = useState("");
-  const [loginError, setLoginError] = useState("");
-
-  const [items, setItems] = useState([]);
-  const [form, setForm] = useState(emptyForm);
-  const [editingId, setEditingId] = useState(null);
-  const [message, setMessage] = useState("");
-
-  const loadNews = () => {
-    api
-      .getNews({ limit: 100 })
-      .then((data) => setItems(data.items))
-      .catch((err) => setMessage(err.message));
-  };
-
-  useEffect(() => {
-    if (token) loadNews();
-  }, [token]);
-
-  async function handleLogin(e) {
-    e.preventDefault();
-    setLoginError("");
-    try {
-      const { token: newToken } = await api.adminLogin(password);
-      sessionStorage.setItem("vimaru-admin-jwt", newToken);
-      setToken(newToken);
-    } catch (err) {
-      setLoginError(err.message);
-    }
+function Manager({ token, logout }) {
+  const [editing, edit] = useState(null);
+  const [deleting, setDeleting] = useState(null);
+  const [notice, notify] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [page, setPage] = useState(1);
+  const [formKey, resetForm] = useState(0);
+  const [version, refresh] = useState(0);
+  const request = useNews({ page, limit: 10 }, version);
+  function showEditor(item) {
+    edit(item);
+    notify(null);
+    window.scrollTo(0, 0);
   }
-
-  function handleLogout() {
-    sessionStorage.removeItem("vimaru-admin-jwt");
-    setToken("");
-  }
-
-  async function handleSubmit(e) {
-    e.preventDefault();
-    setMessage("");
+  async function write(operation, message) {
+    setBusy(true);
     try {
-      if (editingId) {
-        await api.updateNews(editingId, form, token);
-        setMessage("Đã cập nhật tin tức.");
-      } else {
-        await api.createNews(form, token);
-        setMessage("Đã thêm tin tức mới.");
+      await operation();
+      if (deleting && request.data?.items.length === 1) setPage((p) => Math.max(1, p - 1));
+      if (!editing && !deleting) setPage(1);
+      if (!deleting || deleting.id === editing?.id) {
+        edit(null);
+        resetForm((v) => v + 1);
       }
-      setForm(emptyForm);
-      setEditingId(null);
-      loadNews();
-    } catch (err) {
-      setMessage(err.message);
+      refresh((v) => v + 1);
+      notify({ message });
+    } catch (error) {
+      if (error.status === 401) return logout("Phiên đã hết hạn. Vui lòng đăng nhập lại.");
+      notify({ error: true, message: "Không thể lưu thay đổi. Vui lòng thử lại." });
+    } finally {
+      setBusy(false);
+      setDeleting(null);
+      window.scrollTo(0, 0);
     }
   }
-
-  function handleEdit(item) {
-    setEditingId(item.id);
-    setForm({
-      title: item.title,
-      summary: item.summary,
-      content: item.content,
-      thumbnail: item.thumbnail,
-      author: item.author,
-      category: item.category,
-    });
+  function save(payload) {
+    if (editing)
+      return write(() => api.updateNews(editing.id, payload, token), "Đã cập nhật tin tức.");
+    return write(() => api.createNews(payload, token), "Đã thêm tin tức mới.");
   }
-
-  async function handleDelete(id) {
-    if (!confirm("Xóa tin tức này?")) return;
-    try {
-      await api.deleteNews(id, token);
-      loadNews();
-    } catch (err) {
-      setMessage(err.message);
-    }
-  }
-
-  if (!token) {
-    return (
-      <section className="section admin-login">
-        <h1>Đăng nhập quản trị</h1>
-        <form onSubmit={handleLogin}>
-          <input
-            type="password"
-            placeholder="Mật khẩu quản trị"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-          <button className="btn" type="submit">
-            Đăng nhập
-          </button>
-        </form>
-        {loginError && <p className="error">{loginError}</p>}
-      </section>
-    );
-  }
-
   return (
-    <section className="section">
-      <div className="section__header">
-        <h1>Quản trị tin tức</h1>
-        <button className="btn btn--secondary" onClick={handleLogout}>
+    <>
+      <div className="list-header">
+        <h1>
+          Quản trị <em>tin tức</em>
+        </h1>
+        <button className="inline" disabled={busy} onClick={() => logout()}>
           Đăng xuất
         </button>
       </div>
-
-      {message && <p className="message">{message}</p>}
-
-      <form className="admin-form" onSubmit={handleSubmit}>
-        <input
-          placeholder="Tiêu đề"
-          value={form.title}
-          onChange={(e) => setForm({ ...form, title: e.target.value })}
-          required
+      {notice && <p role={notice.error ? "alert" : "status"}>{notice.message}</p>}
+      <div className="manage">
+        <NewsForm
+          key={editing?.id ?? formKey + "new"}
+          item={editing}
+          busy={busy}
+          cancel={() => showEditor(null)}
+          save={save}
         />
-        <input
-          placeholder="Tóm tắt"
-          value={form.summary}
-          onChange={(e) => setForm({ ...form, summary: e.target.value })}
-        />
-        <textarea
-          placeholder="Nội dung"
-          value={form.content}
-          onChange={(e) => setForm({ ...form, content: e.target.value })}
-          required
-        />
-        <input
-          placeholder="Ảnh đại diện (URL)"
-          value={form.thumbnail}
-          onChange={(e) => setForm({ ...form, thumbnail: e.target.value })}
-        />
-        <input
-          placeholder="Tác giả"
-          value={form.author}
-          onChange={(e) => setForm({ ...form, author: e.target.value })}
-        />
-        <input
-          placeholder="Danh mục"
-          value={form.category}
-          onChange={(e) => setForm({ ...form, category: e.target.value })}
-        />
-        <div className="admin-form__actions">
-          <button className="btn" type="submit">
-            {editingId ? "Cập nhật" : "Thêm tin tức"}
-          </button>
-          {editingId && (
-            <button
-              type="button"
-              className="btn btn--secondary"
-              onClick={() => {
-                setEditingId(null);
-                setForm(emptyForm);
-              }}
-            >
-              Hủy
-            </button>
-          )}
-        </div>
-      </form>
-
-      <table className="admin-table">
-        <thead>
-          <tr>
-            <th>Tiêu đề</th>
-            <th>Danh mục</th>
-            <th>Ngày đăng</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((item) => (
-            <tr key={item.id}>
-              <td>{item.title}</td>
-              <td>{item.category}</td>
-              <td>{new Date(item.publishedAt).toLocaleDateString("vi-VN")}</td>
-              <td className="admin-table__actions">
-                <button onClick={() => handleEdit(item)}>Sửa</button>
-                <button onClick={() => handleDelete(item.id)}>Xóa</button>
-              </td>
-            </tr>
+        <section className="records">
+          <h2>Danh sách bài viết</h2>
+          <Status request={request} />
+          {request.data?.items.map((item) => (
+            <article key={item.id}>
+              <span className="kicker">
+                {item.category} · {dateOf(item.publishedAt)}
+              </span>
+              <h3>{item.title}</h3>
+              <div>
+                <button disabled={busy} onClick={() => showEditor(item)}>
+                  Sửa
+                </button>
+                <button disabled={busy} onClick={() => setDeleting(item)}>
+                  Xóa
+                </button>
+              </div>
+            </article>
           ))}
-        </tbody>
-      </table>
+          <Pagination data={request.data?.pagination} onChange={setPage} />
+        </section>
+      </div>
+      {deleting && (
+        <ConfirmDialog
+          item={deleting}
+          busy={busy}
+          cancel={() => setDeleting(null)}
+          remove={() => write(() => api.deleteNews(deleting.id, token), "Đã xóa tin tức.")}
+        />
+      )}
+    </>
+  );
+}
+
+export default function Admin() {
+  const [token, setToken] = useState(() => sessionStorage.getItem(storageKey));
+  const [message, setMessage] = useState("");
+  function logout(text = "") {
+    sessionStorage.removeItem(storageKey);
+    setToken(null);
+    setMessage(text);
+  }
+  function login(jwt) {
+    sessionStorage.setItem(storageKey, jwt);
+    setToken(jwt);
+  }
+  return (
+    <section className="wrap inner admin">
+      <Label>VIMARU · Quản trị</Label>
+      {token ? (
+        <Manager token={token} logout={logout} />
+      ) : (
+        <>
+          <h1>
+            Đăng nhập <em>quản trị</em>
+          </h1>
+          <div className="manage login">
+            <LoginForm onLogin={login} message={message} />
+            <Photo priority src="/images/about/hai-dang.webp" alt="Hải đăng bên bờ biển" />
+          </div>
+        </>
+      )}
     </section>
   );
 }

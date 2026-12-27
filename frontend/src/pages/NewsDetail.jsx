@@ -1,32 +1,36 @@
-import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
-import { api } from "../services/api";
+﻿import { useParams, useLocation } from "react-router-dom";
+import { useArticle, dateOf } from "../services/data";
+import { Breadcrumb, Status, Label, Action, Photo } from "../components/Common";
 
 export default function NewsDetail() {
   const { id } = useParams();
-  const [item, setItem] = useState(null);
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    api
-      .getNewsById(id)
-      .then(setItem)
-      .catch((err) => setError(err.message));
-  }, [id]);
-
-  if (error) return <p className="error">Không tìm thấy tin tức: {error}</p>;
-  if (!item) return <p>Đang tải...</p>;
-
+  const request = useArticle(id);
+  const item = request.data;
+  const { state } = useLocation();
   return (
-    <section className="section news-detail">
-      <Link to="/tin-tuc">← Quay lại danh sách tin tức</Link>
-      <div className="news-detail__category">{item.category}</div>
-      <h1>{item.title}</h1>
-      <div className="news-detail__meta">
-        <span>{item.author}</span>
-        <span>{new Date(item.publishedAt).toLocaleDateString("vi-VN")}</span>
+    <article className="wrap inner">
+      <Breadcrumb current={item?.category || "Bài viết"} />
+      <Status request={request} />
+      {item && (
+        <>
+          <div className="detail">
+            <Photo priority src={item.thumbnail} />
+            <div>
+              <Label>{item.category || "Tin tức"}</Label>
+              <h1>{item.title}</h1>
+              <div className="byline">
+                {item.author} · Đăng ngày{" "}
+                <time dateTime={item.publishedAt}>{dateOf(item.publishedAt)}</time>
+              </div>
+              {item.summary && <p>{item.summary}</p>}
+            </div>
+          </div>
+          <div className="article">{item.content}</div>
+        </>
+      )}
+      <div className="back">
+        <Action to={"/tin-tuc" + (state?.list || "")}>Quay lại danh sách tin tức</Action>
       </div>
-      <p className="news-detail__content">{item.content}</p>
-    </section>
+    </article>
   );
 }

@@ -1,31 +1,53 @@
-import { NavLink } from "react-router-dom";
-
-const links = [
-  { to: "/", label: "Trang chủ", end: true },
-  { to: "/gioi-thieu", label: "Giới thiệu" },
-  { to: "/tin-tuc", label: "Tin tức" },
-  { to: "/admin", label: "Quản trị" },
+﻿import { useState, useRef } from "react";
+import { NavLink, Link } from "react-router-dom";
+import { Arrow } from "./Common";
+export const links = [
+  ["/", "Trang chủ"],
+  ["/gioi-thieu", "Giới thiệu"],
+  ["/tin-tuc", "Tin tức"],
+  ["/admin", "Quản trị"],
 ];
-
-export default function Navbar() {
+export function Brand() {
   return (
-    <header className="navbar">
-      <div className="navbar__brand">
-        <span className="navbar__logo">⚓</span>
-        <div>
-          <div className="navbar__title">VIMARU</div>
-          <div className="navbar__subtitle">Trường Đại học Hàng hải Việt Nam</div>
-        </div>
-      </div>
-      <nav className="navbar__links">
-        {links.map((link) => (
-          <NavLink
-            key={link.to}
-            to={link.to}
-            end={link.end}
-            className={({ isActive }) => (isActive ? "navbar__link navbar__link--active" : "navbar__link")}
-          >
-            {link.label}
+    <Link className="brand" to="/">
+      VIMARU<span>.</span>
+    </Link>
+  );
+}
+export default function Navbar() {
+  const [open, setOpen] = useState(false);
+  const toggle = useRef(null);
+  return (
+    <header
+      className="topbar dark"
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && open) {
+          setOpen(false);
+          toggle.current.focus();
+        }
+      }}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+      }}
+    >
+      <Brand />
+      <button
+        ref={toggle}
+        type="button"
+        aria-controls="site-nav"
+        aria-expanded={open}
+        aria-label={open ? "Đóng menu" : "Mở menu"}
+        className="toggle"
+        onClick={() => setOpen(!open)}
+      >
+        <i />
+        <i />
+      </button>
+      <nav id="site-nav" aria-label="Điều hướng chính" className={open ? "open" : ""}>
+        {links.map(([to, label]) => (
+          <NavLink key={to} to={to} onClick={() => setOpen(false)}>
+            {label}
+            {to === "/admin" && <Arrow up />}
           </NavLink>
         ))}
       </nav>
